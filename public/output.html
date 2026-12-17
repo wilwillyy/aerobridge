@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroBridge — Clean Feed HDMI</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/output.css">
+</head>
+<body>
+  <main class="output-stage" id="output-stage" data-scale="contain" data-idle-cursor="false">
+    <video class="clean-video" id="clean-video" autoplay playsinline muted></video>
+
+    <div class="standby-slate" id="standby-slate" hidden>
+      <div class="standby-slate-card">
+        <div class="standby-slate-title" id="standby-title">AeroBridge Clean Feed Standby</div>
+        <div class="standby-slate-meta mono" id="standby-meta">Stream: live/drone · Tekan H untuk kontrol</div>
+      </div>
+    </div>
+
+    <div class="safe-area-guides" id="safe-area-guides" hidden>
+      <div class="safe-box-action"></div>
+      <div class="safe-box-title"></div>
+    </div>
+
+    <button type="button" class="hud-corner-trigger" id="hud-corner-trigger" data-visible="false" aria-label="Tampilkan kontrol Clean Feed"></button>
+
+    <div class="floating-hud" id="floating-hud" hidden role="toolbar" aria-label="Kontrol Clean Feed HDMI">
+      <div class="hud-status" id="hud-status" data-tally="STANDBY">
+        <span class="hud-dot"></span>
+        <span class="mono" id="hud-status-text">Standby</span>
+      </div>
+      <span class="hud-divider"></span>
+      <button type="button" class="hud-btn" id="btn-hide-hud"></button>
+      <button type="button" class="hud-btn" id="btn-fullscreen"></button>
+      <button type="button" class="hud-btn" id="btn-mute"></button>
+      <button type="button" class="hud-btn" id="btn-scale">Skala: Fit</button>
+      <button type="button" class="hud-btn" id="btn-standby">Standby: Hitam</button>
+      <button type="button" class="hud-btn" id="btn-safe">Safe Area</button>
+      <button type="button" class="hud-btn" id="btn-source">Sumber: Drone</button>
+      <button type="button" class="hud-btn" id="btn-mirror"></button>
+      <button type="button" class="hud-btn" id="btn-reconnect"></button>
+      <a class="hud-btn" id="btn-back" href="/"></a>
+    </div>
+  </main>
+
+  <script src="/vendor/mpegts.js"></script>
+  <script type="module" src="/js/output.js"></script>
+</body>
+</html>

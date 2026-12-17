@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroBridge — Control Room</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/control-room.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-mark" id="brand-mark"></span>
+        <span>AeroBridge</span>
+      </div>
+      <div class="tally-pill" id="tally-pill" data-tally="STANDBY">
+        <span class="tally-dot"></span>
+        <span id="tally-label">Standby</span>
+      </div>
+      <div class="engine-badge" id="engine-badge" data-state="stopped">
+        <span class="engine-dot"></span>
+        <span id="engine-label">Memeriksa SRS...</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <select class="select-control mono" id="lan-select" aria-label="Pilih interface jaringan LAN"></select>
+      <button type="button" class="btn" id="engine-toggle-btn">Start SRS</button>
+      <button type="button" class="btn" id="engine-restart-btn">Restart</button>
+      <a class="btn btn-primary" id="open-output-btn" href="/output" target="_blank" rel="noopener">Buka Clean Feed HDMI</a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="column-main">
+      <div class="card monitor-card">
+        <div class="monitor-stage">
+          <video class="monitor-video" id="monitor-video" autoplay playsinline muted></video>
+          <div class="monitor-placeholder" id="monitor-placeholder">
+            <div class="monitor-placeholder-title" id="placeholder-title">Siap menerima stream DJI Mini 2</div>
+            <div class="monitor-placeholder-sub mono" id="placeholder-sub">Arahkan Custom RTMP di DJI Fly ke rtmp://LAN-IP:1935/live/drone</div>
+          </div>
+        </div>
+
+        <div class="monitor-toolbar">
+          <div class="toolbar-group">
+            <div class="tabs" style="margin-bottom:0;" role="tablist" aria-label="Sumber tampilan video">
+              <button type="button" class="tab-btn" role="tab" aria-selected="true" data-source-mode="drone">Drone Clean</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-source-mode="phone-hud">Full Layar HP (HUD)</button>
+            </div>
+            <select class="select-control" id="proto-select" aria-label="Protokol player preview">
+              <option value="flv" selected>Player: HTTP-FLV (Direkomendasikan DJI)</option>
+              <option value="webrtc">Player: WebRTC WHEP (Ultra-low)</option>
+            </select>
+            <button type="button" class="btn" id="mute-btn">Audio bisu</button>
+            <button type="button" class="btn" id="reconnect-btn">Reconnect</button>
+          </div>
+          <span class="meta-line mono" id="player-meta">Menunggu sinyal RTMP</span>
+        </div>
+
+        <div class="active-streams-bar" id="active-streams-bar" hidden>
+          <span class="meta-line">Stream aktif:</span>
+          <div class="toolbar-group" id="active-streams-list"></div>
+        </div>
+      </div>
+
+      <div class="stats-grid" aria-label="Telemetri stream langsung">
+        <div class="stat-card">
+          <div class="stat-label">Bitrate masuk</div>
+          <div class="stat-value mono"><span id="stat-bitrate">0</span><span class="stat-unit">kbps</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Frame rate</div>
+          <div class="stat-value mono"><span id="stat-fps">0</span><span class="stat-unit">fps</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Resolusi</div>
+          <div class="stat-value mono" id="stat-res">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Durasi live</div>
+          <div class="stat-value mono" id="stat-uptime">00:00:00</div>
+        </div>
+        <div class="stat-card" title="Delay buffer &amp; decode yang diterima player (dalam detik)">
+          <div class="stat-label">Delay</div>
+          <div class="stat-value mono" id="stat-delay-wrap" data-delay-level="idle"><span id="stat-delay">—</span><span class="stat-unit">dtk</span></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="column-side">
+      <section class="card" id="ingest-drone-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Ingest DJI Fly (Drone Clean)</h2>
+            <p class="card-subtitle">DJI Fly Custom RTMP hanya mengirim gambar kamera bersih tanpa HUD</p>
+          </div>
+        </div>
+
+        <div class="ingest-grid">
+          <div class="qr-plate" id="qr-plate" aria-label="QR Code RTMP DJI Fly"></div>
+          <div class="field-stack">
+            <div>
+              <div class="output-row-label">Full RTMP URL (tempel penuh di DJI Fly)</div>
+              <div class="url-row">
+                <div class="url-box mono" id="dji-rtmp-url">rtmp://127.0.0.1:1935/live/drone</div>
+                <button type="button" class="btn" data-copy-target="dji-rtmp-url">Salin</button>
+              </div>
+            </div>
+            <form class="url-row" id="stream-key-form">
+              <input class="input-control mono" id="stream-key-input" type="text" value="drone" maxlength="64" aria-label="Stream key drone" placeholder="Stream key">
+              <button type="submit" class="btn">Simpan key</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="alert-banner" id="loopback-alert" hidden>
+          Tidak ada IP LAN aktif terdeteksi. Hubungkan Mac ke Wi-Fi 5GHz atau kabel LAN yang sama dengan HP pilot.
+        </div>
+        <div class="alert-banner" id="engine-error-alert" hidden></div>
+      </section>
+
+      <section class="card" id="ingest-phone-card" hidden>
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Full Layar HP (HUD DJI Fly)</h2>
+            <p class="card-subtitle">Tampilkan baterai, peta, ketinggian, dan kamera persis seperti layar HP</p>
+          </div>
+        </div>
+
+        <div class="alert-banner" style="margin-top:0;margin-bottom:16px;">
+          Jangan tempel URL ini di aplikasi DJI Fly (DJI Fly selalu mengirim kamera bersih). Untuk HUD penuh: gunakan aplikasi Screen Broadcast RTMP di HP (Larix Screencaster / PRISM Live / Moblin) ke URL di bawah lalu buka DJI Fly, atau mirror HP via AirPlay / QuickTime USB dan klik Tangkap Mirror HP.
+        </div>
+
+        <div class="ingest-grid">
+          <div class="qr-plate" id="phone-qr-plate" aria-label="QR Code RTMP Full Layar HP"></div>
+          <div class="field-stack">
+            <div>
+              <div class="output-row-label">Full RTMP URL (Screen Broadcast App)</div>
+              <div class="url-row">
+                <div class="url-box mono" id="phone-rtmp-url">rtmp://127.0.0.1:1935/live/phone-hud</div>
+                <button type="button" class="btn" data-copy-target="phone-rtmp-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <div class="output-row-label">Jika app meminta Server &amp; Stream Key terpisah</div>
+              <div class="url-row">
+                <div class="url-box mono" id="phone-server-url">rtmp://127.0.0.1:1935/live</div>
+                <button type="button" class="btn" data-copy-target="phone-server-url">Salin</button>
+                <div class="url-box mono" style="max-width:112px;" id="phone-stream-key">phone-hud</div>
+                <button type="button" class="btn" data-copy-target="phone-stream-key">Salin</button>
+              </div>
+            </div>
+            <div class="url-row">
+              <button type="button" class="btn btn-primary" id="capture-mirror-btn">Tangkap Mirror HP (Lokal)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Output Broadcast 1-Klik</h2>
+            <p class="card-subtitle">Gunakan MPEG-TS Anti-Freeze untuk VLC, OBS, dan vMix agar gambar tidak membeku</p>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Target output broadcast">
+          <button type="button" class="tab-btn" role="tab" aria-selected="true" data-output-tab="vlc">VLC Player</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-output-tab="obs">OBS Studio</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-output-tab="vmix">vMix</button>
+        </div>
+
+        <div class="output-panel" data-output-panel="vlc">
+          <div class="field-stack">
+            <div>
+              <div class="output-row-label">MPEG-TS Anti-Freeze (Direkomendasikan untuk DJI di VLC)</div>
+              <div class="url-row">
+                <div class="url-box mono" id="vlc-ts-url"></div>
+                <button type="button" class="btn" data-copy-target="vlc-ts-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <div class="output-row-label">HTTP-FLV Direct</div>
+              <div class="url-row">
+                <div class="url-box mono" id="vlc-flv-url"></div>
+                <button type="button" class="btn" data-copy-target="vlc-flv-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <div class="output-row-label">RTMP</div>
+              <div class="url-row">
+                <div class="url-box mono" id="vlc-rtmp-url"></div>
+                <button type="button" class="btn" data-copy-target="vlc-rtmp-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <a class="btn" id="download-m3u-btn" href="/api/outputs/vlc.m3u">Unduh playlist .m3u</a>
+            </div>
+          </div>
+          <p class="output-note">Di VLC, buka Media &gt; Open Network Stream dengan URL MPEG-TS di atas atau unduh playlist .m3u (sudah memakai network-caching 300 ms).</p>
+        </div>
+
+        <div class="output-panel" data-output-panel="obs" hidden>
+          <div class="field-stack">
+            <div>
+              <div class="output-row-label">MPEG-TS Anti-Freeze (Media Source — Paling Stabil)</div>
+              <div class="url-row">
+                <div class="url-box mono" id="obs-ts-url"></div>
+                <button type="button" class="btn" data-copy-target="obs-ts-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <div class="output-row-label">HTTP-FLV / RTMP Alternatif</div>
+              <div class="url-row">
+                <div class="url-box mono" id="obs-flv-url"></div>
+                <button type="button" class="btn" data-copy-target="obs-flv-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <div class="output-row-label">RTMP</div>
+              <div class="url-row">
+                <div class="url-box mono" id="obs-rtmp-url"></div>
+                <button type="button" class="btn" data-copy-target="obs-rtmp-url">Salin</button>
+              </div>
+            </div>
+          </div>
+          <p class="output-note">Tambahkan Media Source, matikan Local File, tempel URL MPEG-TS di atas, lalu aktifkan Hardware Decoding.</p>
+        </div>
+
+        <div class="output-panel" data-output-panel="vmix" hidden>
+          <div class="field-stack">
+            <div>
+              <div class="output-row-label">MPEG-TS Anti-Freeze (IP LAN untuk PC vMix)</div>
+              <div class="url-row">
+                <div class="url-box mono" id="vmix-ts-url"></div>
+                <button type="button" class="btn" data-copy-target="vmix-ts-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <div class="output-row-label">HTTP-FLV (IP LAN)</div>
+              <div class="url-row">
+                <div class="url-box mono" id="vmix-flv-url"></div>
+                <button type="button" class="btn" data-copy-target="vmix-flv-url">Salin</button>
+              </div>
+            </div>
+            <div>
+              <div class="output-row-label">RTMP (IP LAN)</div>
+              <div class="url-row">
+                <div class="url-box mono" id="vmix-rtmp-url"></div>
+                <button type="button" class="btn" data-copy-target="vmix-rtmp-url">Salin</button>
+              </div>
+            </div>
+          </div>
+          <p class="output-note">Di vMix, pilih Add Input &gt; Stream / SRT &gt; pilih Transport Stream / MPEG-TS HTTP menggunakan URL MPEG-TS di atas.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Diagnostik Port &amp; Log SRS</h2>
+            <p class="card-subtitle">Pastikan Firewall mengizinkan trafik masuk port 1935, 8080, dan 3840</p>
+          </div>
+        </div>
+        <div class="ports-list" id="ports-list"></div>
+        <pre class="log-drawer mono" id="logs-drawer">Memuat log...</pre>
+      </section>
+    </aside>
+  </main>
+
+  <footer style="max-width:1440px;margin:0 auto;padding:0 24px 24px;color:var(--text-muted);font-size:12px;">
+    AeroBridge Local Broadcast Studio
+  </footer>
+
+  <script src="/vendor/mpegts.js"></script>
+  <script type="module" src="/js/control-room.js"></script>
+</body>
+</html>

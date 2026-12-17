@@ -1,0 +1,7 @@
+node_modules/
+.srs-runtime/
+.env
+.env.*
+.DS_Store
+*.log
+.aerobridge.pid
