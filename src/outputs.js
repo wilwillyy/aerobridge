@@ -35,7 +35,7 @@ export function buildOutputs({
       serverUrl: rtmpServer,
       streamKey: phoneHudStreamKey,
       mpegTsUrl: `http://${lanIp}:${controlPort}/api/ts/${phoneHudStreamKey}.ts`,
-      note: 'Jangan tempel di DJI Fly (DJI Fly hanya mengirim kamera bersih). Gunakan aplikasi Screen Broadcast RTMP (Larix Screencaster / PRISM Live / Moblin) di HP, lalu buka DJI Fly.',
+      note: 'Jangan tempel di DJI Fly (DJI Fly hanya mengirim kamera bersih). Gunakan aplikasi Screen Broadcast RTMP (Larix Screencaster / PRISM Live / Moblin) di HP, atur Keyframe Interval = 1 detik dan B-Frames = OFF agar delay minimal, lalu buka DJI Fly.',
     },
     cleanFeed: {
       localUrl: cleanFeedUrl,
@@ -49,7 +49,7 @@ export function buildOutputs({
       rtmpUrl: activeRtmpUrl,
       localHttpFlvUrl,
       m3uPath: '/api/outputs/vlc.m3u',
-      cliHint: `vlc --network-caching=300 "${mpegTsUrl}"`,
+      cliHint: `vlc --network-caching=250 "${mpegTsUrl}"`,
       note: 'Gunakan URL MPEG-TS Anti-Freeze (paling stabil untuk DJI Mini 2 di VLC), atau buka file .m3u.',
     },
     obs: {
@@ -76,13 +76,13 @@ export function buildVlcPlaylist(outputs) {
   return [
     '#EXTM3U',
     '#EXTINF:-1,AeroBridge (MPEG-TS Anti-Freeze)',
-    '#EXTVLCOPT:network-caching=300',
+    '#EXTVLCOPT:network-caching=250',
     outputs.vlc.mpegTsUrl,
     '#EXTINF:-1,AeroBridge (HTTP-FLV Direct)',
-    '#EXTVLCOPT:network-caching=300',
+    '#EXTVLCOPT:network-caching=250',
     outputs.vlc.httpFlvUrl,
     '#EXTINF:-1,AeroBridge (RTMP Fallback)',
-    '#EXTVLCOPT:network-caching=300',
+    '#EXTVLCOPT:network-caching=250',
     outputs.vlc.rtmpUrl,
     '',
   ].join('\n');

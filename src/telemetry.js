@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
 
-function fetchSrsJson(httpApiPort, apiPath) {
+function fetchSrsJson(httpApiPort, apiPath, agent) {
   return new Promise((resolve, reject) => {
     const req = http.get(
-      { host: '127.0.0.1', port: httpApiPort, path: apiPath, timeout: 800 },
+      { host: '127.0.0.1', port: httpApiPort, path: apiPath, agent, timeout: 800 },
       (res) => {
         const chunks = [];
         res.on('data', (chunk) => chunks.push(chunk));
@@ -51,6 +51,7 @@ export class TelemetryTracker extends EventEmitter {
     this.manualSelection = false;
     this.signalLostTimer = null;
     this.pollTimer = null;
+    this.apiAgent = new http.Agent({ keepAlive: true, maxSockets: 2 });
     this.snapshot = this.buildEmptySnapshot();
   }
 
@@ -182,7 +183,7 @@ export class TelemetryTracker extends EventEmitter {
 
   async pollOnce() {
     try {
-      const data = await fetchSrsJson(this.httpApiPort, '/api/v1/streams/');
+      const data = await fetchSrsJson(this.httpApiPort, '/api/v1/streams/', this.apiAgent);
       const streams = Array.isArray(data?.streams) ? data.streams : [];
       const activeList = streams.filter((item) => item.publish?.active === true);
       const prevSignature = JSON.stringify(this.activeStreams);
@@ -247,5 +248,6 @@ export class TelemetryTracker extends EventEmitter {
       this.pollTimer = null;
     }
     this.clearSignalLostTimer();
+    this.apiAgent?.destroy();
   }
 }

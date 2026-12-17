@@ -176,6 +176,7 @@ export class VideoBridgePlayer {
       this.mirrorStream = null;
     }
 
+    this.videoEl.playbackRate = 1;
     this.videoEl.srcObject = null;
     this.videoEl.removeAttribute('src');
   }
@@ -294,15 +295,21 @@ export class VideoBridgePlayer {
     const player = mpegts.createPlayer(
       { type: 'flv', isLive: true, url: flvUrl },
       {
-        enableWorker: false,
-        enableStashBuffer: false,
-        stashInitialSize: 64,
+        enableWorker: true,
+        enableStashBuffer: true,
+        stashInitialSize: 128,
+        lazyLoad: false,
         autoCleanupSourceBuffer: true,
         autoCleanupMaxBackwardDuration: 4,
         autoCleanupMinBackwardDuration: 2,
+        liveSync: true,
+        liveSyncMaxLatency: 0.85,
+        liveSyncTargetLatency: 0.35,
+        liveSyncPlaybackRate: 1.08,
         liveBufferLatencyChasing: true,
-        liveBufferLatencyMaxLatency: 0.9,
-        liveBufferLatencyMinRemain: 0.2,
+        liveBufferLatencyChasingOnPaused: true,
+        liveBufferLatencyMaxLatency: 1.8,
+        liveBufferLatencyMinRemain: 0.45,
       },
     );
 
@@ -322,7 +329,7 @@ export class VideoBridgePlayer {
 
     player.on(mpegts.Events.MEDIA_INFO, () => {
       if (token === this.connectToken) {
-        this.startFpsMeter();
+        if (!this.fpsTimer) this.startFpsMeter();
         this.emitState('playing', 'HTTP-FLV', null);
       }
     });

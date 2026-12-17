@@ -36,11 +36,28 @@ function wireSseEvents(telemetry, srsManager, sseClients, getOutputsPayload) {
     const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const client of sseClients) client.write(frame);
   };
+  let logFlushTimer = null;
+  const scheduleLogFlush = () => {
+    if (logFlushTimer) return;
+    logFlushTimer = setTimeout(() => {
+      logFlushTimer = null;
+      broadcast('logs', srsManager.getLogs().slice(-25));
+    }, 500);
+    if (logFlushTimer.unref) logFlushTimer.unref();
+  };
   telemetry.on('update', (snap) => broadcast('telemetry', snap));
   telemetry.on('stream-adopted', () => broadcast('outputs', getOutputsPayload()));
   srsManager.on('state', (engine) => broadcast('engine', engine));
-  srsManager.on('log', () => broadcast('logs', srsManager.getLogs().slice(-25)));
-  return broadcast;
+  srsManager.on('log', scheduleLogFlush);
+  return {
+    broadcast,
+    clearTimers: () => {
+      if (logFlushTimer) {
+        clearTimeout(logFlushTimer);
+        logFlushTimer = null;
+      }
+    },
+  };
 }
 
 async function startServerAndEngine({ server, cfg, srsManager, telemetry, autoStartSrs, getLanIp, onLanWatchTick }) {
@@ -68,8 +85,9 @@ async function startServerAndEngine({ server, cfg, srsManager, telemetry, autoSt
   return lanWatchTimer;
 }
 
-async function stopServerAndEngine({ server, srsManager, telemetry, sseClients, lanWatchTimer }) {
+async function stopServerAndEngine({ server, srsManager, telemetry, sseClients, lanWatchTimer, clearEventTimers }) {
   if (lanWatchTimer) clearInterval(lanWatchTimer);
+  if (clearEventTimers) clearEventTimers();
   telemetry.stopPolling();
   for (const client of sseClients) client.end();
   sseClients.clear();
@@ -164,13 +182,14 @@ function createStateContext({ cfg, srsManager, telemetry, sseClients, state }) {
     }
   });
 
-  const broadcast = wireSseEvents(telemetry, srsManager, sseClients, outputsPayload);
+  const { broadcast, clearTimers } = wireSseEvents(telemetry, srsManager, sseClients, outputsPayload);
 
   return {
     cfg,
     srsManager,
     telemetry,
     sseClients,
+    clearEventTimers: clearTimers,
     getState: () => ({ ...state }),
     setLanIp: (ip) => {
       state.selectedLanIp = ip;
@@ -256,7 +275,15 @@ export function createAppServer(options = {}) {
       });
       return server;
     },
-    shutdown: () => stopServerAndEngine({ server, srsManager, telemetry, sseClients, lanWatchTimer }),
+    shutdown: () =>
+      stopServerAndEngine({
+        server,
+        srsManager,
+        telemetry,
+        sseClients,
+        lanWatchTimer,
+        clearEventTimers: ctx.clearEventTimers,
+      }),
   };
 }
 

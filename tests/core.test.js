@@ -7,6 +7,8 @@ import { listLanInterfaces, pickDefaultLanIp } from '../src/network.js';
 import { renderSrsConfig } from '../src/srs-config.js';
 import { buildOutputs, buildVlcPlaylist } from '../src/outputs.js';
 import { TelemetryTracker } from '../src/telemetry.js';
+import { isNoisyPollLogLine } from '../src/srs-manager.js';
+import { buildFfmpegTsArgs } from '../src/ts-relay.js';
 import { createAppServer } from '../src/server.js';
 import { classifyDelayLevel, formatDelaySeconds } from '../public/js/dom-views.js';
 import { isStatusRunning, parsePidText } from '../scripts/win-launcher.mjs';
@@ -102,14 +104,29 @@ test('renderSrsConfig emits low-latency directives and dynamic candidate/hooks',
   });
   assert.match(conf, /tcp_nodelay\s+on;/);
   assert.match(conf, /min_latency\s+on;/);
-  assert.match(conf, /time_jitter\s+off;/);
-  assert.match(conf, /gop_cache\s+on;/);
-  assert.match(conf, /mix_correct\s+on;/);
+  const playMatch = conf.match(/play\s*\{([\s\S]*?)\}/);
+  assert.ok(playMatch, 'play block should exist in generated SRS config');
+  const playBlock = playMatch[1];
+  assert.match(playBlock, /time_jitter\s+off;/);
+  assert.match(playBlock, /gop_cache\s+off;/);
+  assert.match(playBlock, /reduce_sequence_header\s+on;/);
+  assert.match(playBlock, /queue_length\s+6;/);
+  assert.match(playBlock, /mw_latency\s+30;/);
+  assert.match(playBlock, /send_min_interval\s+0;/);
+  assert.match(playBlock, /mix_correct\s+on;/);
   assert.match(conf, /keep_bframe\s+off;/);
   assert.match(conf, /mr\s+off;/);
   assert.match(conf, /candidate\s+192\.168\.10\.25;/);
   assert.match(conf, /on_publish\s+http:\/\/127\.0\.0\.1:3840\/api\/hooks\/on-publish;/);
   assert.match(conf, /rtmp_to_rtc\s+on;/);
+});
+
+test('isNoisyPollLogLine filters internal localhost HTTP API chatter without hiding stream logs', () => {
+  assert.equal(isNoisyPollLogLine('HTTP #0 127.0.0.1:62768 GET http://127.0.0.1:1985/api/v1/streams/, content-length=-1'), true);
+  assert.equal(isNoisyPollLogLine('TCP: before dispose resource(HttpConn)(0x600000af8100), conns=1'), true);
+  assert.equal(isNoisyPollLogLine('client disconnect peer. ret=1007'), true);
+  assert.equal(isNoisyPollLogLine('RTMP client publish stream=/live/drone, tcUrl=rtmp://192.168.1.126:1935/live'), false);
+  assert.equal(isNoisyPollLogLine('SRS running (pid=25610, candidate=192.168.1.126)'), false);
 });
 
 test('buildOutputs and buildVlcPlaylist include MPEG-TS Anti-Freeze, HTTP-FLV, RTMP, and VLC caching option', () => {
@@ -131,9 +148,16 @@ test('buildOutputs and buildVlcPlaylist include MPEG-TS Anti-Freeze, HTTP-FLV, R
 
   const m3u = buildVlcPlaylist(outputs);
   assert.ok(m3u.startsWith('#EXTM3U'));
-  assert.ok(m3u.includes('#EXTVLCOPT:network-caching=300'));
+  assert.ok(m3u.includes('#EXTVLCOPT:network-caching=250'));
   assert.ok(m3u.includes('http://192.168.1.88:3840/api/ts/mini2.ts'));
   assert.ok(m3u.includes('http://192.168.1.88:8080/live/mini2.flv'));
+
+  const ffArgs = buildFfmpegTsArgs('http://127.0.0.1:8080/live/mini2.flv');
+  assert.ok(ffArgs.includes('+nobuffer+genpts+discardcorrupt'));
+  assert.ok(ffArgs.includes('low_delay'));
+  assert.equal(ffArgs[ffArgs.indexOf('-probesize') + 1], '262144');
+  assert.equal(ffArgs[ffArgs.indexOf('-analyzeduration') + 1], '1000000');
+  assert.equal(ffArgs[ffArgs.indexOf('-flush_packets') + 1], '1');
 });
 
 test('formatDelaySeconds and classifyDelayLevel format latency in seconds', () => {

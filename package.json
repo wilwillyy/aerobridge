@@ -1,6 +1,6 @@
 {
   "name": "aerobridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local RTMP broadcast studio and Clean Feed HDMI bridge for DJI Mini 2 powered by native ossrs/srs.",
   "type": "module",
   "private": true,

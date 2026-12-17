@@ -82,10 +82,16 @@ export function renderPortsView(el, ports) {
 
 export function renderActiveStreamsView(el, activeStreams, currentStreamKey, onSelectStream) {
   if (!Array.isArray(activeStreams) || activeStreams.length === 0) {
-    el.activeStreamsBar.hidden = true;
-    el.activeStreamsList.replaceChildren();
+    if (el.activeStreamsList.dataset.signature !== '') {
+      el.activeStreamsList.dataset.signature = '';
+      el.activeStreamsBar.hidden = true;
+      el.activeStreamsList.replaceChildren();
+    }
     return;
   }
+  const signature = `${currentStreamKey}|${activeStreams.map((s) => `${s.app}/${s.name}:${s.resolution}`).join(',')}`;
+  if (el.activeStreamsList.dataset.signature === signature) return;
+  el.activeStreamsList.dataset.signature = signature;
   el.activeStreamsBar.hidden = false;
   const chips = activeStreams.map((stream) => {
     const btn = document.createElement('button');

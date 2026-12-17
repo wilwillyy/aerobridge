@@ -61,15 +61,16 @@ rtc_server {
 vhost __defaultVhost__ {
     tcp_nodelay     on;
     min_latency     on;
-    time_jitter     off;
 
     play {
-        gop_cache           on;
-        gop_cache_max_frames 60;
-        mix_correct         on;
-        queue_length        10;
-        mw_latency          100;
-        mw_msgs             0;
+        gop_cache              off;
+        time_jitter            off;
+        mix_correct            on;
+        reduce_sequence_header on;
+        queue_length           6;
+        mw_latency             30;
+        mw_msgs                0;
+        send_min_interval      0;
     }
 
     publish {

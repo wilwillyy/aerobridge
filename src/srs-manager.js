@@ -7,6 +7,19 @@ import { writeSrsRuntimeConfig } from './srs-config.js';
 
 const MAX_LOG_LINES = 100;
 
+const NOISY_POLL_LOG_RE =
+  /GET http:\/\/127\.0\.0\.1:|resource\(HttpConn\)|client disconnect peer\. ret=1007|clear zombies=/;
+
+/**
+ * Filters high-frequency localhost HTTP API polling chatter from SRS console logs
+ * so SSE log updates don't saturate Node/browser event loops every second.
+ * @param {string} line
+ * @returns {boolean}
+ */
+export function isNoisyPollLogLine(line) {
+  return NOISY_POLL_LOG_RE.test(String(line || ''));
+}
+
 /**
  * Probes SRS HTTP API readiness without external dependencies.
  * @param {number} httpApiPort
@@ -76,17 +89,22 @@ export class SrsManager extends EventEmitter {
       .map((line) => line.trim())
       .filter(Boolean);
 
+    let appended = 0;
     for (const line of lines) {
+      if (source === 'srs' && isNoisyPollLogLine(line)) continue;
       this.logs.push({
         ts: new Date().toISOString(),
         source,
         line,
       });
+      appended += 1;
       if (this.logs.length > MAX_LOG_LINES) {
         this.logs.shift();
       }
     }
-    this.emit('log');
+    if (appended > 0) {
+      this.emit('log');
+    }
   }
 
   getState() {

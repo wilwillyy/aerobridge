@@ -18,6 +18,47 @@ function resolveFfmpegBin() {
 }
 
 /**
+ * Builds FFmpeg arguments for zero-reencode, ultra-low-latency MPEG-TS remuxing.
+ * @param {string} inputUrl
+ * @returns {string[]}
+ */
+export function buildFfmpegTsArgs(inputUrl) {
+  return [
+    '-loglevel',
+    'error',
+    '-fflags',
+    '+nobuffer+genpts+discardcorrupt',
+    '-flags',
+    'low_delay',
+    '-probesize',
+    '262144',
+    '-analyzeduration',
+    '1000000',
+    '-i',
+    inputUrl,
+    '-c:v',
+    'copy',
+    '-c:a',
+    'copy',
+    '-bsf:v',
+    'h264_mp4toannexb',
+    '-mpegts_flags',
+    '+resend_headers',
+    '-flush_packets',
+    '1',
+    '-max_delay',
+    '0',
+    '-muxdelay',
+    '0',
+    '-muxpreload',
+    '0',
+    '-f',
+    'mpegts',
+    'pipe:1',
+  ];
+}
+
+/**
  * Remuxes SRS HTTP-FLV live stream into a monotonic MPEG-TS stream using FFmpeg
  * with zero video/audio re-encoding so VLC, OBS, and vMix never freeze on DJI A/V timestamps.
  * @param {import('node:http').IncomingMessage} req
@@ -26,33 +67,10 @@ function resolveFfmpegBin() {
  */
 export function proxyBroadcastMpegTs(req, res, { httpFlvPort, appName, streamKey }) {
   const inputUrl = `http://127.0.0.1:${httpFlvPort}/${appName}/${streamKey}.flv`;
-  const ff = spawn(
-    resolveFfmpegBin(),
-    [
-      '-loglevel',
-      'error',
-      '-fflags',
-      '+genpts+discardcorrupt',
-      '-i',
-      inputUrl,
-      '-c:v',
-      'copy',
-      '-c:a',
-      'copy',
-      '-bsf:v',
-      'h264_mp4toannexb',
-      '-mpegts_flags',
-      '+resend_headers',
-      '-muxdelay',
-      '0',
-      '-muxpreload',
-      '0',
-      '-f',
-      'mpegts',
-      'pipe:1',
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
-  );
+  const ff = spawn(resolveFfmpegBin(), buildFfmpegTsArgs(inputUrl), {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
 
   let closed = false;
   const cleanup = () => {
@@ -73,10 +91,12 @@ export function proxyBroadcastMpegTs(req, res, { httpFlvPort, appName, streamKey
     timer.unref();
   };
 
+  res.socket?.setNoDelay?.(true);
   res.writeHead(200, {
     'Content-Type': 'video/mp2t',
     'Cache-Control': 'no-store',
   });
+  res.flushHeaders?.();
 
   ff.stdout.pipe(res);
   ff.on('error', () => cleanup());
@@ -86,6 +106,6 @@ export function proxyBroadcastMpegTs(req, res, { httpFlvPort, appName, streamKey
       res.end();
     }
   });
-  req.on('close', cleanup);
+  req.on('aborted', cleanup);
   res.on('close', cleanup);
 }

@@ -63,16 +63,25 @@ async function serveFile(res, filePath, contentTypeOverride = null) {
 }
 
 function proxyHttpFlv(req, res, httpFlvPort, appName, streamKey) {
+  let cleaned = false;
   const upstream = http.request(
-    { host: '127.0.0.1', port: httpFlvPort, path: `/${appName}/${streamKey}.flv`, method: 'GET' },
+    { host: '127.0.0.1', port: httpFlvPort, path: `/${appName}/${streamKey}.flv`, method: 'GET', agent: false },
     (upstreamRes) => {
+      res.socket?.setNoDelay?.(true);
       res.writeHead(upstreamRes.statusCode || 200, {
         'Content-Type': upstreamRes.headers['content-type'] || 'video/x-flv',
         'Cache-Control': 'no-store',
       });
+      res.flushHeaders?.();
       upstreamRes.pipe(res);
     },
   );
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    upstream.destroy();
+  };
+  upstream.on('socket', (socket) => socket.setNoDelay(true));
   upstream.on('error', (err) => {
     if (!res.headersSent) {
       sendJson(res, 502, { error: `HTTP-FLV upstream error: ${err.message}` });
@@ -80,7 +89,8 @@ function proxyHttpFlv(req, res, httpFlvPort, appName, streamKey) {
       res.end();
     }
   });
-  req.on('close', () => upstream.destroy());
+  req.on('aborted', cleanup);
+  res.on('close', cleanup);
   upstream.end();
 }
 
@@ -277,7 +287,9 @@ async function handleApiGet(pathname, url, req, res, ctx) {
     res.write(`event: telemetry\ndata: ${JSON.stringify(telemetry.getSnapshot())}\n\n`);
     res.write(`event: engine\ndata: ${JSON.stringify(srsManager.getState())}\n\n`);
     sseClients.add(res);
-    req.on('close', () => sseClients.delete(res));
+    const dropClient = () => sseClients.delete(res);
+    req.on('aborted', dropClient);
+    res.on('close', dropClient);
     return;
   }
 
